@@ -44,7 +44,7 @@ const allowedOrigins = configuredOrigins
   .split(",")
   .map(origin => origin.trim())
   .filter(Boolean);
-const allowAnyOrigin = allowedOrigins.length === 0 || allowedOrigins.includes("*");
+const allowAnyOrigin = allowedOrigins.includes("*");
 
 const corsOptions = {
   origin: (origin, callback) => {
@@ -134,84 +134,26 @@ function startKeepAlive() {
   const url = process.env.KEEP_ALIVE_URL?.trim();
   const intervalMs = Math.max(Number(process.env.KEEP_ALIVE_INTERVAL_MS || 10 * 60 * 1000), 60 * 1000);
   if (!url || typeof fetch !== "function") return;
-
-  const timer = setInterval(() => {
-    fetch(url, { method: "GET" }).catch((error) => {
-      console.warn("Keep-alive ping failed:", error.message);
-    });
-  }, intervalMs);
-
-  if (typeof timer.unref === "function") {
-    timer.unref();
-  }
-}
-
-server.on("error", (error) => {
-  console.error("Server startup error:", error.message);
-});
-
-function startServer() {
-  if (server.listening) return server;
-
-  server.listen(PORT, "0.0.0.0", () => {
-    console.log(`Server running on PORT ${PORT}`);
-
-    startDbConnection().then((connected) => {
-      if (!connected) {
-        console.warn("MongoDB unavailable. Server is running and will retry the connection.");
-      }
-    }).catch((error) => {
-      console.error("MongoDB startup task failed:", error.message);
-    });
-
-    startKeepAlive();
-
+  setInterval(async () => {
     try {
-      binanceSocket = initializeBinanceSocket(server, {
-        allowedOrigins: allowAnyOrigin ? ["*"] : allowedOrigins
-      });
-    } catch (error) {
-      console.error("Binance socket unavailable:", error.message);
-    }
+      await fetch(url);
+    } catch (e) {}
+  }, intervalMs);
+}
+
+startDbConnection()
+  .then(() => {
+    server.listen(PORT, () => {
+      console.log(`Server running on port ${PORT}`);
+      try {
+        binanceSocket = initializeBinanceSocket(server);
+      } catch (e) {
+        console.error("Failed to initialize Binance socket:", e);
+      }
+      startKeepAlive();
+    });
+  })
+  .catch((err) => {
+    console.error("Failed to start DB connection:", err);
+    process.exit(1);
   });
-
-  return server;
-}
-
-function stopServer(callback) {
-  if (binanceSocket) {
-    binanceSocket.close();
-    binanceSocket = null;
-  }
-
-  if (!server.listening) {
-    if (callback) callback();
-    return;
-  }
-
-  server.close(callback);
-}
-
-process.on("unhandledRejection", (error) => {
-  console.error("Unhandled rejection:", error?.message || error);
-});
-
-process.on("uncaughtException", (error) => {
-  console.error("Uncaught exception:", error?.message || error);
-});
-
-process.on("SIGTERM", () => {
-  console.log("SIGTERM received. Closing HTTP server.");
-  stopServer(() => {
-    process.exit(0);
-  });
-});
-
-if (require.main === module) {
-  startServer();
-}
-
-module.exports = app;
-module.exports.startServer = startServer;
-module.exports.stopServer = stopServer;
-module.exports.server = server;
