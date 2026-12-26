@@ -45,7 +45,7 @@ exports.signup = async (req, res) => {
     console.error("Register/signup error:", err);
     return res.status(500).json({
       success: false,
-      error: err.message || "Internal server error"
+      error: "Internal server error"
     });
   }
 };
@@ -62,12 +62,12 @@ exports.signin = async (req, res) => {
 
     const user = await User.findOne({ email });
     if (!user) {
-      return res.status(400).json({ success: false, error: "Invalid credentials" });
+      return res.status(401).json({ success: false, error: "Invalid credentials" });
     }
 
     const valid = await bcrypt.compare(password, user.password);
     if (!valid) {
-      return res.status(400).json({ success: false, error: "Invalid credentials" });
+      return res.status(401).json({ success: false, error: "Invalid credentials" });
     }
 
     const token = createToken(user);
@@ -82,7 +82,7 @@ exports.signin = async (req, res) => {
     console.error("Signin error:", err);
     return res.status(500).json({
       success: false,
-      error: err.message || "Internal server error"
+      error: "Internal server error"
     });
   }
 };
